@@ -23,8 +23,9 @@ def smooth(arr, w=25):
 
 ## Change for different profiles
 
+time_period = 10
 subdivisions = 1000000
-stepLength = 0.001
+stepLength = time_period / subdivisions
 
 SD = 0.03
 H = 0.02

@@ -2,8 +2,6 @@
 # -*- coding: utf-8 -*-
 
 from RPLCD.i2c import CharLCD
-import numpy as np
-import matplotlib as plt
 import RPi.GPIO as GPIO
 import serial
 import time
@@ -44,11 +42,44 @@ class ODESC:
     def idleAxis(self):
         self.send('w axis0.requested_state 1')
         
-    def set_position(self, position, velocity_ff):
-        self.send('p 0 {0} {1}'.format(position, velocity_ff))
+    def set_velocity_mode(self):
+        self.send('w axis0.controller.config.control_mode 2')
+        self.send('w axis0.controller.config.input_mode 1')
+
+    def set_position_mode(self):
+        self.send('w axis0.controller.config.control_mode 3')
+        self.send('w axis0.controller.config.input_mode 1')
+        
+    def set_position(self, position, velocity_ff = 1, acceleration_ff = 1):
+        self.send('p 0 {0} {1} {2}'.format(position, velocity_ff, acceleration_ff))
 
     def set_velocity(self, velocity):
         self.send('v 0 {}'.format(velocity))
+    
+    def position_filter_mode(self, bandwidth=15):
+        self.send('w axis0.controller.config.input_filter_bandwidth {}'.format(bandwidth))
+        self.send('w axis0.controller.config.control_mode 3')
+        self.send('w axis0.controller.config.input_mode 3')
+
+    def stream_position(self, position):
+        self.send('w axis0.controller.input_pos {}'.format(position))
+        
+    def feedback(self):
+        reply = self.query('f 0')
+        if reply:
+            parts = reply.split()
+            if len(parts) == 2:
+                try:
+                    return float(parts[0]), float(parts[1])
+                except ValueError:
+                    pass
+        return (None, None)
+    
+    def clear_errors(self):
+        for field in ('axis0.error', 'axis0.motor.error', 'axis0.encoder.error',
+                      'axis0.controller.error', 'axis0.sensorless_estimator.error'):
+            self.send('w ' + field + ' 0')
+            time.sleep(0.03)
         
 class momentary_push_button:
     
@@ -100,6 +131,12 @@ class LCD:
         self.lcd.write_string(text3.ljust(self.columns)[:self.columns])
         self.lcd.cursor_pos = (3,0)
         self.lcd.write_string(text4.ljust(self.columns)[:self.columns])
+        
+    def move_cursor(self, row, column):
+        self.lcd.cursor_pos(row, column)
+        
+    def write(self, text):
+        self.lcd.write_string(text)
         
 class keypad:
     
@@ -156,6 +193,8 @@ class keypad:
             return row3
         if row4 != 0:
             return row4
+        else:
+            return None
         
 class limit_switch:
     
@@ -177,12 +216,65 @@ if __name__ == '__main__':
     
     try:
         
-        end_time = time.time() + 15
+        end_time = time.time() + 30
         
-        sw = limit_switch(19)
-        button = momentary_push_button(23)
-        screen = LCD()
+        limit_switch_1 = limit_switch(19)
+        limit_switch_2 = limit_switch(10)
+        start_button = momentary_push_button(23)
+        stop_button = momentary_push_button(24)
+        motor = ODESC()
+        keypad = keypad()
+        screen = LCD()  
+        motor.set_position(0)
         
+        motor_status = 0
+        
+        while time.time() < end_time:
+            
+            limit_switch_input = limit_switch_1.check_switch()
+            limit_switch_2_input = limit_switch_2.check_switch()
+            keypad_input = keypad.check_keypad()
+            
+            start_button_input = start_button.check()
+            stop_button_input = stop_button.check()
+            
+            ## 0 == Off
+            ## 1 == On
+            
+            if motor_status == 0 and start_button_input:
+                motor_status = 1
+                motor.closed_loop()
+                
+            if motor_status == 1 and stop_button_input:
+                motor_status = 0
+                motor.idleAxis()
+            
+            if limit_switch_input == 1:
+                print('Limit Switch Pressed')
+                screen.write_line(1, 'Limit Switch Pressed')
+            if limit_switch_2_input == 1:
+                print('Limit Switch 2 Pressed')
+                screen.write_line(2, 'Limit Switch 2 Pressed')
+            else:
+                screen.write_line(1, 'Limit Switch Unpressed')
+                screen.write_line(2, 'Limit Switch 2 Unpressed')
+
+            if keypad_input != None and motor_status == 1:
+                print('Keypad Pressed: ' + str(keypad_input))
+                try:
+                    motor.set_velocity(int(keypad_input))
+                    screen.write_line(0, 'Moving to Position (RPM) ' + str(keypad_input))
+                except:
+                    screen.write_line(0, 'Invalid Input')
+            elif keypad_input != 0:
+                print('Motor Not Enabled')
+            else:
+                screen.write_line(0, 'Keypad Unpressed')
+                
+            if stop_button_input == 1:
+                motor.idleAxis()
+                
+        screen.clear()
         screen.write_line(0, "Self-test OK")
     
     finally:
