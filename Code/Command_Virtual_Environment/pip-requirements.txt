@@ -1,0 +1,8 @@
+colorzero==2.0
+gpiozero==2.0.1
+numpy @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_numpy_1783206215/work/dist/numpy-2.5.1-cp314-cp314-linux_aarch64.whl#sha256=691a77582830a3ca4c448284ec4ececccba775179c4b05f94fe8bd539b28cc0e
+pyserial==3.5
+RPi.GPIO==0.7.1
+RPLCD==1.4.0
+setuptools==83.0.0
+smbus2==0.6.1

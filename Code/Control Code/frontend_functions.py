@@ -24,6 +24,8 @@ def keypad_LCD_input(keypad, screen, exit_button, clear_button, row = 1, column 
         
     while exit_input == 0:
         
+        clear_input = 0
+        
         keypad_input = keypad.check_keypad()
         clear_button_input = clear_button.check()
         exit_button_input = exit_button.check()
@@ -43,11 +45,14 @@ def keypad_LCD_input(keypad, screen, exit_button, clear_button, row = 1, column 
             
             screen.move_cursor(row, column)
             screen.write(output_string)
+            
+            time.sleep(time_delay)
         
         if clear_input == 1:
             screen.move_cursor(row, column)
             screen.write('                        ')
             output_string = ''
+
     
     return output_string
 
@@ -68,7 +73,7 @@ def multiple_choice_keypad(keypad, screen, option_1, option_2, option_3, option_
     
     while True:
         
-        keypad_input = keypad.check_input()
+        keypad_input = keypad.check_keypad()
         
         if keypad_input == 'A':
             return option_1
@@ -104,22 +109,22 @@ def user_input(keypad, start_button, stop_button, screen):
     if wave_type == 'Linear':
     
         screen.write_line(0, 'Selected Amplitude: ')
-        amplitude = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        amplitude = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
         
         screen.clear()
         screen.write_line(0, 'Selected Frequency: ')
-        frequency = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        frequency = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
         
         screen.clear()
         screen.write_line(0, 'Starting Depth: ')
-        starting_depth = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        starting_depth = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
         
         screen.clear()
         screen.write_line(0, 'Depth: ')
-        depth = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        depth = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
         
         return wave_type, frequency, starting_depth, amplitude, depth
@@ -130,17 +135,17 @@ def user_input(keypad, start_button, stop_button, screen):
     if wave_type == 'Soliton':
         
         screen.write_line(0, 'Selected Amplitude: ')
-        amplitude = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        amplitude = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
                 
         screen.clear()
         screen.write_line(0, 'Starting Depth: ')
-        starting_depth = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        starting_depth = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
         
         screen.clear()
         screen.write_line(0, 'Depth: ')
-        depth = keypad_LCD_input(keypad, screen, start_button, stop_button)
+        depth = float(keypad_LCD_input(keypad, screen, start_button, stop_button))
         time.sleep(3)
         
         return wave_type, starting_depth, amplitude, depth
@@ -189,6 +194,12 @@ def execute_linear(motor, screen, start_button, stop_button, limit_switch_1, lim
     screen.write_line(2, 'Please Wait')
     
     height = backend.calculate_max_amplitude_linear(frequency, starting_depth, height, depth)
+    
+    if height == None:
+        screen.clear()
+        screen.write_line(0, 'Invalid Settings')
+        return None
+    
     stroke_series, time_series = backend.calculate_linear(frequency, starting_depth, height, depth, time_length, angle, subdivisions)
     
     screen.clear()

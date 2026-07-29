@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 import numpy as np
-# import RPi.GPIO as GPIO
+import RPi.GPIO as GPIO
 import matplotlib.pyplot as plt
 
 import time
-# import objects
+import objects
 
 wedge_angle = 70
 
@@ -39,12 +39,8 @@ def home(motor, limit_switch_1, limit_switch_2):
     motor.set_velocity(0)    
     zero_position_1 = motor.feedback()[0]
     
-    motor.set_position_mode()
-    motor.set_position(zero_position_1 + 1, 0.5)
-    
+    motor.set_velocity(1)
     time.sleep(1)
-    
-    motor.set_velocity_mode()
     
     motor.set_velocity(-0.5)
     
@@ -349,7 +345,7 @@ def follow_time_series(stroke_values, time_values, motor, zero_position, startin
     motor.position_filter_mode(filter_bandwidth)
     motor.closed_loop()
 
-    motor_starting_depth = linear_to_rotations(home_depth - starting_depth)
+    motor_starting_depth = linear_to_rotations(home_depth - starting_depth) * 4
     motor.stream_position(motor_starting_depth)
     time.sleep(1)                      # let it settle at the start point
 
@@ -375,7 +371,7 @@ composite_time = calculate_composite(amplitude_list, frequency_list, phase_list,
 plot_time_series(composite_stroke, composite_time)
 '''
 
-'''
+
 
 if __name__ == "__main__":
     GPIO.setmode(GPIO.BCM)
@@ -405,4 +401,3 @@ if __name__ == "__main__":
     time_values = calculate_linear(frequency, starting_depth, height, depth, subdivisions = 500)[1]
     
     follow_time_series(stroke_values, time_values, motor, zero_position, 30, 80)
-'''

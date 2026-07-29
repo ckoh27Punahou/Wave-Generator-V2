@@ -133,7 +133,7 @@ class LCD:
         self.lcd.write_string(text4.ljust(self.columns)[:self.columns])
         
     def move_cursor(self, row, column):
-        self.lcd.cursor_pos(row, column)
+        self.lcd.cursor_pos = (row, column)
         
     def write(self, text):
         self.lcd.write_string(text)

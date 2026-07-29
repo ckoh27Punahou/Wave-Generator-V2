@@ -8,6 +8,7 @@ Created on Tue Jul 28 12:44:40 2026
 
 import objects
 import backend_functions
+import RPi.GPIO as GPIO
 import frontend_functions as frontend
 
 import numpy as np
@@ -37,10 +38,16 @@ keypad = objects.keypad()
 input_button_2 = objects.momentary_push_button(16)
 input_button_3 = objects.momentary_push_button(20)
 
+## Boot Sequence
+
+GPIO.setmode(GPIO.BCM)
+
 screen.clear()
 screen.write_LCD('Booting', 'Wave Generator v2.2', 'Charlie Koh', 'HMEC')
 time.sleep(5)
 
 while True:
+    
+    motor.clear_errors()
     
     frontend.run_cycle(motor, screen, start_button, stop_button, limit_switch_1, limit_switch_2, keypad)

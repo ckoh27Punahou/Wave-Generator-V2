@@ -1,0 +1,1 @@
+# Assembly Instructions## Required Fabrication Tools1. 2.5mm Allen Key2. Soldering Iron (preferably one for heat set inserts)3. 5mm Allen4. Optional –– 7mm Wrench5. Optional –– 7mm Socket Wrench

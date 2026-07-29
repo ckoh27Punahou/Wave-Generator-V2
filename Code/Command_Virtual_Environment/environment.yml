@@ -1,0 +1,6 @@
+name: command
+channels:
+  - defaults
+dependencies:
+  - numpy
+prefix: /home/admin/miniconda3/envs/command
