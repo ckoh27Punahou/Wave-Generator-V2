@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 import numpy as np
-import RPi.GPIO as GPIO
+# import RPi.GPIO as GPIO
 import matplotlib.pyplot as plt
 
 import time
-import objects
+# import objects
 
 wedge_angle = 70
 
@@ -339,7 +339,7 @@ def plot_time_series(stroke, time_values, period = 10, v = 0, a = 0):
         
     plt.show()
     
-def follow_time_series(stroke_values, time_values, motor, zero_position, starting_depth, home_depth, filter_bandwidth=15, stream_hz=40):
+def follow_time_series(stroke_values, time_values, motor, zero_position, starting_depth, home_depth, reduction_ratio, filter_bandwidth=15, stream_hz=40):
 
     total_time = time_values[-1] - time_values[0]
     n_points = max(2, int(total_time * stream_hz))
@@ -355,22 +355,27 @@ def follow_time_series(stroke_values, time_values, motor, zero_position, startin
 
     previous_time = sample_times[0]
     for i in range(len(sample_times)):
-        target = motor_starting_depth + linear_to_rotations(sample_strokes[i] * 4000)
+        target = motor_starting_depth + linear_to_rotations(sample_strokes[i] * reduction_ratio * 1000)
         motor.stream_position(target)
         dt = sample_times[i] - previous_time
         if dt > 0:
             time.sleep(dt)
         previous_time = sample_times[i]
         
-'''    
 
-linear_stroke = calculate_linear(1.5, 40, 20, 80)[0]
-linear_time = calculate_linear(1.5, 40, 20, 80)[1]
+## Composite Time Series
+'''
+amplitude_list = [10, 5, 2, 3, 4, 6, 7, 7]
+frequency_list = [2, 1, 1.5, 1.7, 2, 1.1, 0.5, 2.1]
+phase_list = [0, 0, 0, 0, 0, 0, 0, 0]
 
-plot_time_series(linear_stroke,  linear_time)   
+composite_stroke = calculate_composite(amplitude_list, frequency_list, phase_list, 80, 25)[0]
+composite_time = calculate_composite(amplitude_list, frequency_list, phase_list, 80, 25)[1]
 
+plot_time_series(composite_stroke, composite_time)
 '''
 
+'''
 
 if __name__ == "__main__":
     GPIO.setmode(GPIO.BCM)
@@ -400,4 +405,4 @@ if __name__ == "__main__":
     time_values = calculate_linear(frequency, starting_depth, height, depth, subdivisions = 500)[1]
     
     follow_time_series(stroke_values, time_values, motor, zero_position, 30, 80)
-  
+'''
