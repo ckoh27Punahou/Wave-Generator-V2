@@ -28,6 +28,9 @@ def home(motor, limit_switch_1, limit_switch_2):
     zero_position_1 = 0
     zero_position_2 = 0
     
+    motor.clear_errors()
+    motor.closed_loop()
+    
     motor.set_velocity_mode()
     
     motor.set_velocity(-2.5)
