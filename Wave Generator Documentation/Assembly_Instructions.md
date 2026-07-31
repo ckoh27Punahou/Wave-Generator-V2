@@ -1,0 +1,1 @@
+# Assembly Instructions## Required Fabrication Tools1. 1.5mm Allen Key2. 2mm Allen Key 3. 5mm Allen Key4. 3mm Allen Key5. 5mm Allen Key6. Soldering Iron (preferably one for heat set inserts)7. Optional ––– Drill + Metric Hex Bits (2.5mm, 3mm, 5mm)## Step 1: 

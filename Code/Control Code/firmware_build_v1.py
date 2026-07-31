@@ -19,6 +19,8 @@ import serial
 
 ## Object Declarations
 
+GPIO.setmode(GPIO.BCM)
+
 motor = objects.ODESC()
 
 start_button = objects.momentary_push_button(23)
@@ -39,8 +41,6 @@ input_button_2 = objects.momentary_push_button(16)
 input_button_3 = objects.momentary_push_button(20)
 
 ## Boot Sequence
-
-GPIO.setmode(GPIO.BCM)
 
 screen.clear()
 screen.write_LCD('Booting', 'Wave Generator v2.2', 'Charlie Koh', 'HMEC')
