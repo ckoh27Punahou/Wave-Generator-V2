@@ -382,71 +382,83 @@ def wait_until(end_time):
     if remaining > 0:
         time.sleep(remaining)
 
+def stop_pressed(motor, stop_button):
+    ## True (and the motor is set to idle) if stop_button is pressed
+    if stop_button is not None and stop_button.check() == 1:
+        motor.idleAxis()
+        return True
+    return False
+
+def clamped_target(wedge_depth, zero_position, home_depth, reduction_ratio):
+    ## Never ask for a point deeper than home (that is where the limit switches are)
+    return depth_to_motor_position(min(wedge_depth, home_depth), zero_position, home_depth, reduction_ratio)
+
+## Moves the wedge from where it is to target_depth (mm) at approach_speed (mm/s), then waits until it is there.
+## Used right after homing to bring the wedge up to the starting depth.
+## Returns True when it arrived, False if stop_button was pressed (the motor is set to idle)
+
+def move_to_depth(motor, target_depth, zero_position, home_depth, reduction_ratio=4, filter_bandwidth=15, stream_hz=40, stop_button=None, approach_speed=20, settle_tolerance=0.02, settle_timeout=5):
+
+    motor.position_filter_mode(filter_bandwidth)
+    motor.closed_loop()
+
+    target = clamped_target(target_depth, zero_position, home_depth, reduction_ratio)
+
+    current_position = motor.feedback()[0]
+    if current_position is None:
+        current_position = zero_position         ## right after homing the wedge is at home
+
+    distance = rotations_to_linear(abs(target - current_position) / reduction_ratio)   ## mm
+    steps = max(1, int(distance / approach_speed * stream_hz))
+
+    move_start = time.monotonic()
+    for i in range(1, steps + 1):
+        if stop_pressed(motor, stop_button):
+            return False
+        motor.stream_position(current_position + (target - current_position) * i / steps)
+        wait_until(move_start + i / stream_hz)
+
+    ## Wait until the wedge is actually there (or give up waiting after settle_timeout seconds)
+
+    settle_end = time.monotonic() + settle_timeout
+    while time.monotonic() < settle_end:
+        if stop_pressed(motor, stop_button):
+            return False
+        position = motor.feedback()[0]
+        if position is not None and abs(position - target) < settle_tolerance:
+            break
+        time.sleep(0.05)
+    time.sleep(0.5)
+
+    return True
+
 ## stroke_values in m (positive = deeper, as in the paper), time_values in s,
 ## starting_depth and home_depth in mm, zero_position in motor turns (from home()).
-## 1. Moves the wedge from where it is to starting_depth at approach_speed (mm/s), then lets it settle
+## 1. Makes sure the wedge is at starting_depth (quick if move_to_depth already put it there)
 ## 2. Plays the stroke profile, measured from starting_depth
 ## Returns True when the whole profile was played, False if stop_button was pressed (the motor is set to idle)
 
 def follow_time_series(stroke_values, time_values, motor, zero_position, starting_depth, home_depth, reduction_ratio=4, filter_bandwidth=15, stream_hz=40, stop_button=None, approach_speed=20, settle_tolerance=0.02, settle_timeout=5):
-
-    def stopped():
-        if stop_button is not None and stop_button.check() == 1:
-            motor.idleAxis()
-            return True
-        return False
-
-    def target_for_depth(wedge_depth):
-        ## Never ask for a point deeper than home (that is where the limit switches are)
-        wedge_depth = min(wedge_depth, home_depth)
-        return depth_to_motor_position(wedge_depth, zero_position, home_depth, reduction_ratio)
 
     total_time = time_values[-1] - time_values[0]
     n_points = max(2, int(total_time * stream_hz))
     sample_times = np.linspace(time_values[0], time_values[-1], n_points)
     sample_strokes = np.interp(sample_times, time_values, stroke_values)
 
-    motor.position_filter_mode(filter_bandwidth)
-    motor.closed_loop()
+    ## 1. Move to (or confirm we are at) the starting depth
 
-    ## 1. Move to the starting depth
-
-    start_target = target_for_depth(starting_depth)
-
-    current_position = motor.feedback()[0]
-    if current_position is None:
-        current_position = zero_position         ## right after homing the wedge is at home
-
-    approach_distance = rotations_to_linear(abs(start_target - current_position) / reduction_ratio)   ## mm
-    approach_steps = max(1, int(approach_distance / approach_speed * stream_hz))
-
-    approach_start = time.monotonic()
-    for i in range(1, approach_steps + 1):
-        if stopped():
-            return False
-        motor.stream_position(current_position + (start_target - current_position) * i / approach_steps)
-        wait_until(approach_start + i / stream_hz)
-
-    ## Wait until the wedge is actually there (or give up waiting after settle_timeout seconds)
-
-    settle_end = time.monotonic() + settle_timeout
-    while time.monotonic() < settle_end:
-        if stopped():
-            return False
-        position = motor.feedback()[0]
-        if position is not None and abs(position - start_target) < settle_tolerance:
-            break
-        time.sleep(0.05)
-    time.sleep(0.5)
+    if not move_to_depth(motor, starting_depth, zero_position, home_depth, reduction_ratio, filter_bandwidth,
+                         stream_hz, stop_button, approach_speed, settle_tolerance, settle_timeout):
+        return False
 
     ## 2. Play the profile (stroke is in m, depths in mm)
 
     profile_start = time.monotonic()
     for i in range(len(sample_times)):
-        if stopped():
+        if stop_pressed(motor, stop_button):
             return False
 
-        motor.stream_position(target_for_depth(starting_depth + sample_strokes[i] * 1000))
+        motor.stream_position(clamped_target(starting_depth + sample_strokes[i] * 1000, zero_position, home_depth, reduction_ratio))
         wait_until(profile_start + sample_times[i] - sample_times[0])
 
     return True

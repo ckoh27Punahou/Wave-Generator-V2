@@ -318,10 +318,20 @@ def make_wave(motor, screen, start_button, stop_button, limit_switch_1, limit_sw
     show_message(screen, 'Homing...', 'Please wait', '', '', delay = 0)
     zero_position = backend.home(motor, limit_switch_1, limit_switch_2)
 
+    ## Bring the wedge up to the starting depth and hold it there
+
+    show_message(screen, 'Homing complete', 'Moving to starting', 'depth...', 'Stop = abort', delay = 0)
+
+    if not backend.move_to_depth(motor, settings['starting_depth'], zero_position, settings['depth'], 4,
+                                 stop_button = stop_button):
+        wait_for_button_release(stop_button)
+        return 'Stopped by user'
+
     ## Wait here as long as needed (e.g. for the water to settle) before making the wave
 
     screen.clear()
-    screen.write_LCD('Homing complete', 'Start = make wave', 'Stop = cancel', '')
+    screen.write_LCD('At starting depth', format_number(settings['starting_depth']) + ' mm',
+                     'Start = make wave', 'Stop = cancel')
 
     if wait_for_start_or_stop(start_button, stop_button) == 'stop':
         return 'Cancelled'
