@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 import numpy as np
-import RPi.GPIO as GPIO
+## import RPi.GPIO as GPIO
 import matplotlib.pyplot as plt
 
 import time
-import objects
+import warnings
+## import objects
 
 wedge_angle = 70
 
@@ -95,12 +96,13 @@ def calculate_linear(frequency, starting_depth, height, depth, time_length = 10,
     depth = depth / 1000
     angle = angle * np.pi / 180
     
-    step_length = 1 / (frequency * subdivisions)
-    
     L = iterative_solver(frequency, depth)
     K = 2 * np.pi / L
     T = 1/frequency
     v = L/T
+
+    ## x runs over exactly one wavelength (m), so one block of the time series lasts exactly one period
+    step_length = L / subdivisions
     
     C = []
 
@@ -124,15 +126,16 @@ def calculate_linear(frequency, starting_depth, height, depth, time_length = 10,
     stroke_values = time_series(S, t)[0]
     time_values = time_series(S, t)[1]
     
-    repeated_stroke_values = stroke_values
-    repeated_time_values = time_values
-    
-    repeats = round(time_length / T)
-    
-    for i in range(1, repeats):
-        repeated_stroke_values = np.append(repeated_stroke_values, stroke_values)
-        repeated_time_values = np.append(repeated_time_values, time_values + T * i)
-        
+    ## Number of whole periods to generate (time_length = periods * T gives exactly that many)
+    repeats = max(1, int(round(time_length / T)))
+
+    ## The last point of one period is the first point of the next, so drop it before tiling
+    one_period_stroke = stroke_values[:-1]
+    one_period_time = time_values[:-1]
+
+    repeated_stroke_values = np.concatenate([one_period_stroke] * repeats + [stroke_values[-1:]])
+    repeated_time_values = np.concatenate([one_period_time + T * i for i in range(repeats)] + [time_values[-1:] + T * (repeats - 1)])
+
     return repeated_stroke_values, repeated_time_values
 
 ## Input is in mm, degrees, and seconds
@@ -176,64 +179,83 @@ def calculate_soliton(starting_depth, height, depth, angle = wedge_angle, time_p
 
 def calculate_composite(amplitude_list, frequency_list, phase_list, depth, starting_depth, angle = wedge_angle, time_period = 10, subdivisions = 500):
     
+    ## amplitude_list holds the wave HEIGHT H_i of each component (mm), as in Eq. (27):
+    ## eta(x) = sum(H_i / 2 * cos(k_i * x + phi_i)). frequency_list is in Hz, phase_list in radians.
+
+    if not (len(amplitude_list) == len(frequency_list) == len(phase_list)) or len(amplitude_list) == 0:
+        ## Invalid Input
+        return None
+
     angle = angle * np.pi / 180
     depth = depth / 1000
     starting_depth = starting_depth / 1000
-    
-    amplitude_list = np.array(amplitude_list) / 1000
-    
-    step_length = time_period / subdivisions
-    
-    C = []
-    
-    S = []
-    t = []
-    
-    if len(amplitude_list) == len(frequency_list) == len(phase_list):
-        
-        for i in range(0, subdivisions + 1): 
-            C.append(i * step_length)
-            
-        ## Calculates the "reference" wave velocity used in equation 28
-            
-        peak_index = int(np.argmax(amplitude_list))
-        wavelength_reference = iterative_solver(frequency_list[peak_index], depth)
-        reference_wave_velocity = wavelength_reference * frequency_list[peak_index]  
-            
-        for x in C:
 
-            quantity_1 = 0
-            quantity_2 = 0
-            quantity_3 = 0
-        
-            for i in range(len(amplitude_list)):
-                wavelength = iterative_solver(frequency_list[i], depth)
-                
-                wave_number = 2 * np.pi / wavelength
-                
-                ## Stroke Calculations
-                
-                quantity_1 += amplitude_list[i] / wave_number * np.sin(wave_number * x + phase_list[i])
-                quantity_2 += amplitude_list[i] * np.cos(wave_number * x + phase_list[i])
-                
-                ## Time Calculations
-                
-                quantity_3 += amplitude_list[i] * np.cos(wave_number * x + phase_list[i])
-                
-            square_root_value = 2/np.tan(angle) * quantity_1 + quantity_2 ** 2 + starting_depth ** 2
-            
-            stroke_value = -starting_depth + np.sqrt(square_root_value)
-            time_value = x/reference_wave_velocity + np.tan(angle) / reference_wave_velocity * (stroke_value + quantity_3)
-            
-            S.append(stroke_value)
-            t.append(time_value)
-            
-        return S, t
-        
-    else:
-        ## Invalid Input
-        
-        return None
+    heights = np.array(amplitude_list, dtype = float) / 1000
+    frequencies = np.array(frequency_list, dtype = float)
+    phases = np.array(phase_list, dtype = float)
+
+    ## Wave number of every component (solved once, not once per point)
+
+    wave_numbers = np.array([2 * np.pi / iterative_solver(f, depth) for f in frequencies])
+
+    ## Calculates the "reference" wave velocity used in equation 28 (velocity of the largest component)
+
+    peak_index = int(np.argmax(heights))
+    reference_wave_velocity = frequencies[peak_index] * 2 * np.pi / wave_numbers[peak_index]
+
+    ## x is a distance along the wave (m). To get time_period seconds of motion, the profile
+    ## has to cover reference_wave_velocity * time_period metres of wave.
+
+    x = np.linspace(0, reference_wave_velocity * time_period, subdivisions + 1)
+
+    ## Rows = points along x, columns = wave components
+
+    phase_matrix = np.outer(x, wave_numbers) + phases
+
+    ## Volume under the wave between the wedge and x: integral of eta from 0 to x.
+    ## The sin(phi_i) term makes the integral start at zero when the phases are not 0.
+
+    wave_volume = np.sum(heights / (2 * wave_numbers) * (np.sin(phase_matrix) - np.sin(phases)), axis = 1)
+    eta = np.sum(heights / 2 * np.cos(phase_matrix), axis = 1)
+
+    ## Eq. (28) divided through by tan(theta) / 2:
+    ## S^2 + 2 b S = 2 / tan(theta) * wave_volume + eta^2
+
+    square_root_value = 2 / np.tan(angle) * wave_volume + eta ** 2 + starting_depth ** 2
+
+    if np.any(square_root_value < 0):
+        warnings.warn("calculate_composite: the wedge cannot produce this wave at this starting depth "
+                      "(negative value under the square root). Those points were dropped.")
+
+    valid = square_root_value >= 0
+
+    S = -starting_depth + np.sqrt(square_root_value[valid])
+    t = x[valid] / reference_wave_velocity + np.tan(angle) / reference_wave_velocity * (S + eta[valid])
+
+    ## Resample onto evenly spaced time values, the same as calculate_linear and calculate_soliton
+
+    return time_series(S, t)
+
+## Irregular wave presets (checked at 80 mm water depth, 40 mm starting depth)
+## heights in mm (wave height H_i), frequencies in Hz, phases in radians
+## Names are kept to 17 characters so they fit on the 20 character LCD after "A) "
+
+irregular_presets = [
+    {"name": "Narrow band",
+     "heights": [12, 8, 5], "frequencies": [0.9, 1.0, 1.1], "phases": [0, 2.1, 4.2]},
+    {"name": "Wide band",
+     "heights": [10, 7, 5, 3], "frequencies": [0.6, 0.9, 1.3, 1.8], "phases": [0, 1.3, 3.0, 5.1]},
+    {"name": "Wave groups",
+     "heights": [10, 10, 4], "frequencies": [0.95, 1.05, 1.6], "phases": [0, 0, 1.5]},
+    {"name": "Swell + chop",
+     "heights": [10, 4, 3, 2], "frequencies": [0.5, 1.4, 1.8, 2.2], "phases": [0, 0.8, 2.7, 4.4]},
+]
+
+## "Periods" of an irregular wave are counted using its largest component
+
+def irregular_period(preset):
+    peak_index = int(np.argmax(preset["heights"]))
+    return 1 / preset["frequencies"][peak_index]
 
 ## Formatting == False --> returns a series in the order of max, min (constraints met)
 ## Formatting == True --> returns either a 1 or 0. 1 means that both constraints were met, 0 means that one or neither were met.
@@ -278,37 +300,42 @@ def calculate_max_amplitude_linear(frequency, starting_depth, height, depth, tim
     if quantity_1 < quantity_2 < quantity_3 and depth_check(stroke_values, starting_depth, depth):
         return height
     
-    while (quantity_1 > quantity_2 or depth_check(stroke_values, starting_depth, depth) == False) and height >= 0:
-        
-         height -= 1 / 10000
-         
+    ## Lower the height 0.1 mm at a time until the wedge can make the wave
+    while (quantity_1 > quantity_2 or depth_check(stroke_values, starting_depth, depth) == False) and height > 0:
+
+         height -= 0.1
+
          quantity_1 = height ** 2 / 2
          quantity_2 = starting_depth ** 2
          stroke_values = calculate_linear(frequency, starting_depth, height, depth, subdivisions = subdivisions)[0]
-             
+
+    if height <= 0:
+        return None
+
     return height
 
-def calculate_max_amplitude_soliton(starting_depth, height, depth, angle = wedge_angle, subdivisions = 10000):
-    angle = angle * np.pi / 180
-    
-    quantity_1 = 8 * depth / (depth ** 2 - starting_depth ** 2) * np.sqrt(height * depth / 3)
-    quantity_2 = np.tan(angle)
-    quantity_3 = 1.5 * np.sqrt(depth / height) ** 3
-    
-    stroke_values = calculate_soliton(starting_depth, height, depth, angle)[0]
-    
-    if quantity_1 < quantity_2 < quantity_3 and depth_check(stroke_values, starting_depth, depth):
-        return height
-    
-    while (quantity_1 > quantity_2 or quantity_3 < quantity_2 or depth_check(stroke_values, starting_depth, depth) == False) and height >= 0:
-        height -= 1 / 10000
-        
-        quantity_1 = 8 * depth / (depth ** 2 - starting_depth ** 2) * np.sqrt(height * depth / 3)
-        quantity_3 = 1.5 * np.sqrt(depth / height) ** 3
-        
-        stroke_values = calculate_soliton(starting_depth, height, depth, angle)[0]
-            
-    return height 
+def calculate_max_amplitude_soliton(starting_depth, height, depth, angle = wedge_angle, subdivisions = 500):
+    ## angle stays in degrees here because calculate_soliton converts it to radians itself
+    tan_angle = np.tan(angle * np.pi / 180)
+
+    if depth ** 2 - starting_depth ** 2 <= 0 or height <= 0:
+        return None
+
+    def constraints_met(h):
+        ## Eq. (24) and Eq. (26) from the paper, plus the depth check on the actual stroke
+        quantity_1 = 8 * depth / (depth ** 2 - starting_depth ** 2) * np.sqrt(h * depth / 3)
+        quantity_3 = 1.5 * np.sqrt(depth / h) ** 3
+        stroke_values = calculate_soliton(starting_depth, h, depth, angle, subdivisions = subdivisions)[0]
+        return quantity_1 < tan_angle < quantity_3 and depth_check(stroke_values, starting_depth, depth)
+
+    ## Lower the height 0.1 mm at a time until the wedge can make the wave
+    while height > 0 and not constraints_met(height):
+        height -= 0.1
+
+    if height <= 0:
+        return None
+
+    return height
 
 def smooth_graphs(arr, w=25):
     return np.convolve(arr, np.ones(w)/w, mode='same')
@@ -338,7 +365,41 @@ def plot_time_series(stroke, time_values, period = 10, v = 0, a = 0):
         
     plt.show()
     
-def follow_time_series(stroke_values, time_values, motor, zero_position, starting_depth, home_depth, reduction_ratio, filter_bandwidth=15, stream_hz=40):
+## Motor direction: +1 means positive motor turns move the wedge UP (shallower).
+## Homing drives the motor in the negative direction onto the limit switches, so with +1 the
+## home position is the wedge's deepest point. If the wedge moves the wrong way, change this to -1.
+
+MOTOR_DIRECTION = 1
+
+def depth_to_motor_position(wedge_depth, zero_position, home_depth, reduction_ratio = 4):
+    ## Motor position (turns) that puts the wedge at wedge_depth (mm below the water surface).
+    ## zero_position is the motor position found by home(), where the wedge is at home_depth (mm).
+    distance_above_home = home_depth - wedge_depth
+    return zero_position + MOTOR_DIRECTION * linear_to_rotations(distance_above_home) * reduction_ratio
+
+def wait_until(end_time):
+    remaining = end_time - time.monotonic()
+    if remaining > 0:
+        time.sleep(remaining)
+
+## stroke_values in m (positive = deeper, as in the paper), time_values in s,
+## starting_depth and home_depth in mm, zero_position in motor turns (from home()).
+## 1. Moves the wedge from where it is to starting_depth at approach_speed (mm/s), then lets it settle
+## 2. Plays the stroke profile, measured from starting_depth
+## Returns True when the whole profile was played, False if stop_button was pressed (the motor is set to idle)
+
+def follow_time_series(stroke_values, time_values, motor, zero_position, starting_depth, home_depth, reduction_ratio=4, filter_bandwidth=15, stream_hz=40, stop_button=None, approach_speed=20, settle_tolerance=0.02, settle_timeout=5):
+
+    def stopped():
+        if stop_button is not None and stop_button.check() == 1:
+            motor.idleAxis()
+            return True
+        return False
+
+    def target_for_depth(wedge_depth):
+        ## Never ask for a point deeper than home (that is where the limit switches are)
+        wedge_depth = min(wedge_depth, home_depth)
+        return depth_to_motor_position(wedge_depth, zero_position, home_depth, reduction_ratio)
 
     total_time = time_values[-1] - time_values[0]
     n_points = max(2, int(total_time * stream_hz))
@@ -348,18 +409,47 @@ def follow_time_series(stroke_values, time_values, motor, zero_position, startin
     motor.position_filter_mode(filter_bandwidth)
     motor.closed_loop()
 
-    motor_starting_depth = linear_to_rotations(home_depth - starting_depth) * 4
-    motor.stream_position(motor_starting_depth)
-    time.sleep(1)                      # let it settle at the start point
+    ## 1. Move to the starting depth
 
-    previous_time = sample_times[0]
+    start_target = target_for_depth(starting_depth)
+
+    current_position = motor.feedback()[0]
+    if current_position is None:
+        current_position = zero_position         ## right after homing the wedge is at home
+
+    approach_distance = rotations_to_linear(abs(start_target - current_position) / reduction_ratio)   ## mm
+    approach_steps = max(1, int(approach_distance / approach_speed * stream_hz))
+
+    approach_start = time.monotonic()
+    for i in range(1, approach_steps + 1):
+        if stopped():
+            return False
+        motor.stream_position(current_position + (start_target - current_position) * i / approach_steps)
+        wait_until(approach_start + i / stream_hz)
+
+    ## Wait until the wedge is actually there (or give up waiting after settle_timeout seconds)
+
+    settle_end = time.monotonic() + settle_timeout
+    while time.monotonic() < settle_end:
+        if stopped():
+            return False
+        position = motor.feedback()[0]
+        if position is not None and abs(position - start_target) < settle_tolerance:
+            break
+        time.sleep(0.05)
+    time.sleep(0.5)
+
+    ## 2. Play the profile (stroke is in m, depths in mm)
+
+    profile_start = time.monotonic()
     for i in range(len(sample_times)):
-        target = motor_starting_depth + linear_to_rotations(sample_strokes[i] * reduction_ratio * 1000)
-        motor.stream_position(target)
-        dt = sample_times[i] - previous_time
-        if dt > 0:
-            time.sleep(dt)
-        previous_time = sample_times[i]
+        if stopped():
+            return False
+
+        motor.stream_position(target_for_depth(starting_depth + sample_strokes[i] * 1000))
+        wait_until(profile_start + sample_times[i] - sample_times[0])
+
+    return True
         
 
 ## Composite Time Series
@@ -375,7 +465,7 @@ plot_time_series(composite_stroke, composite_time)
 '''
 
 
-
+'''
 if __name__ == "__main__":
     GPIO.setmode(GPIO.BCM)
     
@@ -404,3 +494,4 @@ if __name__ == "__main__":
     time_values = calculate_linear(frequency, starting_depth, height, depth, subdivisions = 500)[1]
     
     follow_time_series(stroke_values, time_values, motor, zero_position, 30, 80)
+'''

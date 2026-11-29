@@ -76,10 +76,7 @@ class ODESC:
         return (None, None)
     
     def clear_errors(self):
-        for field in ('axis0.error', 'axis0.motor.error', 'axis0.encoder.error',
-                      'axis0.controller.error', 'axis0.sensorless_estimator.error'):
-            self.send('w ' + field + ' 0')
-            time.sleep(0.03)
+        self.send('sc')
         
 class momentary_push_button:
     

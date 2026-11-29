@@ -1,0 +1,5 @@
+colorzero
+numpy
+pyserial
+RPLCD
+setuptools

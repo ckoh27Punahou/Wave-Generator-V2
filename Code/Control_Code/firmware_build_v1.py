@@ -46,8 +46,30 @@ screen.clear()
 screen.write_LCD('Booting', 'Wave Generator v2.2', 'Charlie Koh', 'HMEC')
 time.sleep(5)
 
-while True:
-    
-    motor.clear_errors()
-    
-    frontend.run_cycle(motor, screen, start_button, stop_button, limit_switch_1, limit_switch_2, keypad)
+## Main loop: one wave per cycle, forever.
+## If anything goes wrong in a cycle, the motor is set to idle, the error is shown,
+## and the next cycle starts once Start is pressed.
+
+try:
+    while True:
+
+        motor.clear_errors()
+
+        try:
+            frontend.run_cycle(motor, screen, start_button, stop_button, limit_switch_1, limit_switch_2, keypad)
+
+        except KeyboardInterrupt:
+            raise
+
+        except Exception as error:
+            motor.idleAxis()
+            print('Cycle failed:', repr(error))
+
+            screen.clear()
+            screen.write_LCD('Error - motor idle', type(error).__name__, str(error)[:20], 'Start = continue')
+            frontend.wait_for_start(start_button)
+
+finally:
+    motor.idleAxis()
+    screen.clear()
+    GPIO.cleanup()

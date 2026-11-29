@@ -1,0 +1,8 @@
+colorzero
+gpiozero
+numpy
+pyserial
+RPi.GPIO
+RPLCD
+setuptools
+smbus2
