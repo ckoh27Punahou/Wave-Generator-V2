@@ -8,7 +8,7 @@ import time
 import warnings
 ## import objects
 
-wedge_angle = 70
+wedge_angle = 65
 
 ## Distance Input in mm (linear)
 ## Pulley Module is in mm
@@ -235,20 +235,20 @@ def calculate_composite(amplitude_list, frequency_list, phase_list, depth, start
     ## Resample onto evenly spaced time values, the same as calculate_linear and calculate_soliton
 
     return time_series(S, t)
-
+## Irregular wave presets (checked at a 65 degree wedge, 80 mm water depth, 40 mm starting depth)
 ## Irregular wave presets (checked at 80 mm water depth, 40 mm starting depth)
 ## heights in mm (wave height H_i), frequencies in Hz, phases in radians
 ## Names are kept to 17 characters so they fit on the 20 character LCD after "A) "
 
 irregular_presets = [
     {"name": "Narrow band",
-     "heights": [12, 8, 5], "frequencies": [0.9, 1.0, 1.1], "phases": [0, 2.1, 4.2]},
+     "heights": [10, 7, 4], "frequencies": [0.9, 1.0, 1.1], "phases": [0, 2.1, 4.2]},
     {"name": "Wide band",
-     "heights": [10, 7, 5, 3], "frequencies": [0.6, 0.9, 1.3, 1.8], "phases": [0, 1.3, 3.0, 5.1]},
+     "heights": [7.5, 5, 3.5, 2], "frequencies": [0.6, 0.9, 1.3, 1.8], "phases": [0, 1.3, 3.0, 5.1]},
     {"name": "Wave groups",
-     "heights": [10, 10, 4], "frequencies": [0.95, 1.05, 1.6], "phases": [0, 0, 1.5]},
+     "heights": [9, 9, 3.5], "frequencies": [0.95, 1.05, 1.6], "phases": [0, 0, 1.5]},
     {"name": "Swell + chop",
-     "heights": [10, 4, 3, 2], "frequencies": [0.5, 1.4, 1.8, 2.2], "phases": [0, 0.8, 2.7, 4.4]},
+     "heights": [9, 3.5, 2.5, 2], "frequencies": [0.5, 1.4, 1.8, 2.2], "phases": [0, 0.8, 2.7, 4.4]},
 ]
 
 ## "Periods" of an irregular wave are counted using its largest component
